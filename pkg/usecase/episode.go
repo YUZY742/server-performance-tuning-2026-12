@@ -2,6 +2,8 @@ package usecase
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/CyberAgentHack/server-performance-tuning-2026-12/pkg/entity"
 	"github.com/CyberAgentHack/server-performance-tuning-2026-12/pkg/errcode"
@@ -28,6 +30,29 @@ func (u *UsecaseImpl) ListEpisodes(ctx context.Context, req *ListEpisodesRequest
 	ctx, seg := xray.BeginSubsegment(ctx, "usecase.UsecaseImpl#ListEpisodes")
 	defer seg.Close(nil)
 
+	// 同じ条件の結果を Valkey に 10 秒置く (基礎課題 #6)。
+	// 当たれば DB・外部 API・サニタイズを丸ごと飛ばす。ただし閲覧イベントは毎回送る。
+	key := fmt.Sprintf("episodes:%d:%d:%s:%s", req.Limit, req.Offset, req.SeasonID, req.SeriesID)
+	cached := &ListEpisodesResponse{}
+	if hit, err := u.valkey.Get(ctx, key, cached); err == nil && hit {
+		u.events.Send(ctx, cached.Episodes.IDs())
+		return cached, nil
+	}
+
+	// 外れたときは、同じ key の同時リクエストを 1 本にまとめる (応用課題 #7 の singleflight)。
+	// 先頭のリクエストが切れても他を巻き込まないよう、取り消されない ctx で作る。
+	v, err, _ := u.group.Do(key, func() (any, error) {
+		return u.buildListEpisodes(context.WithoutCancel(ctx), req, key)
+	})
+	if err != nil {
+		return nil, errcode.New(err)
+	}
+	resp := v.(*ListEpisodesResponse)
+	u.events.Send(ctx, resp.Episodes.IDs())
+	return resp, nil
+}
+
+func (u *UsecaseImpl) buildListEpisodes(ctx context.Context, req *ListEpisodesRequest, key string) (*ListEpisodesResponse, error) {
 	params := &repository.ListEpisodesParams{
 		Limit:    req.Limit,
 		Offset:   req.Offset,
@@ -81,14 +106,13 @@ func (u *UsecaseImpl) ListEpisodes(ctx context.Context, req *ListEpisodesRequest
 	}
 	external.MergeIntoEpisodes(episodes, ads, views, recs)
 
-	// 閲覧イベントはレスポンスに使わないので、待たずに裏で送る (基礎課題 #4)
-	u.events.Send(ctx, episodeIDs)
-
 	resp := &ListEpisodesResponse{
 		Episodes: episodes,
 		Series:   series,
 		Seasons:  seasons,
 	}
 	sanitizeListEpisodes(resp)
+	// 閲覧イベントは呼び出し側で、待たずに裏で送る (基礎課題 #4)
+	_ = u.valkey.Set(ctx, key, resp, 10*time.Second)
 	return resp, nil
 }
