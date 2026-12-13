@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"go.uber.org/zap"
 	"net/http"
+	"strings"
 
 	"github.com/CyberAgentHack/server-performance-tuning-2026-12/pkg/errcode"
 )
@@ -29,13 +30,14 @@ func (s *Service) send(status int, msg interface{}, w http.ResponseWriter, r *ht
 		return
 	}
 
-	w.Header().Set(keyContentType, applicationJSON)
-	w.WriteHeader(status)
+	// JSON を作ってからヘッダーを送る。先に送ると、作るのに失敗しても 200 のまま返ってしまう
 	data, err := json.Marshal(msg)
 	if err != nil {
 		s.Error(err, w, r)
 		return
 	}
+	w.Header().Set(keyContentType, applicationJSON)
+	w.WriteHeader(status)
 	// 以前はここで JSON を読み戻して作り直していた (normalizeJSON)。
 	// キーの並び順が変わるだけで得るものが無く、CPU 5 倍・メモリ確保 60 倍だったので消した。
 	w.Write(data)
@@ -54,8 +56,17 @@ func (s *Service) BadRequest(err error, w http.ResponseWriter, r *http.Request) 
 	s.sendError(err, http.StatusBadRequest, w, r)
 }
 
+// sendError は利用者に見せてよい文だけを返す。スタックトレースや内部のエラー文は出さない (ログには Error で残す)。
 func (s *Service) sendError(err error, status int, w http.ResponseWriter, r *http.Request) {
-	s.send(status, err.Error(), w, r)
+	s.send(status, publicMessage(err, status), w, r)
+}
+
+func publicMessage(err error, status int) string {
+	if status >= http.StatusInternalServerError {
+		return http.StatusText(status)
+	}
+	msg, _, _ := strings.Cut(err.Error(), "StackTrace:")
+	return strings.TrimSuffix(strings.TrimSpace(msg), ":")
 }
 
 func httpStatus(err error) int {

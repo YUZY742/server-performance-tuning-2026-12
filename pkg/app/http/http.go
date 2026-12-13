@@ -3,6 +3,7 @@ package http
 import (
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/aws/aws-xray-sdk-go/xray"
 	"go.uber.org/zap"
@@ -26,5 +27,10 @@ func NewServer(params *ServerParams) *http.Server {
 	return &http.Server{
 		Addr:    fmt.Sprintf(":%d", params.Port),
 		Handler: handler,
+		// 遅い相手や切れない接続に、接続とゴルーチンを握られ続けないための上限
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 }
