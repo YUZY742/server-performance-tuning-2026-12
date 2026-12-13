@@ -20,5 +20,13 @@ func (s *Service) listEpisodes(w http.ResponseWriter, r *http.Request) {
 		s.Error(err, w, r)
 		return
 	}
+	// CDN (CloudFront) に 60 秒置いてよい (応用課題 #9)。成功のときだけ。エラーは send が private,no-store にする。
+	// CloudFront は Origin をキャッシュのキーに入れないので、Origin の有無で中身が変わらないよう
+	// Access-Control-Allow-Origin は常に付ける (値は固定の * なので、全員に同じでよい)。
+	w.Header().Set(keyCacheControl, episodesCacheControl)
+	w.Header().Set("Access-Control-Allow-Origin", "*")
 	s.OK(&entity.ListEpisodesResponse{Episodes: resp.Episodes, Series: resp.Series, Seasons: resp.Seasons}, w, r)
 }
+
+// episodesCacheControl: CDN の 60 秒に Valkey の 10 秒が重なり、最大で約 70 秒古い一覧が返りうる。
+const episodesCacheControl = "public,max-age=60"

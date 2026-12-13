@@ -70,3 +70,31 @@ func TestListEpisodes(t *testing.T) {
 		})
 	}
 }
+
+func TestListEpisodesCacheControl(t *testing.T) {
+	t.Run("成功は CDN に置いてよい", func(t *testing.T) {
+		m := newMocks(t)
+		m.uc.EXPECT().ListEpisodes(gomock.Any(), gomock.Any()).Return(&usecase.ListEpisodesResponse{}, nil)
+		w := httptest.NewRecorder()
+		newMux(m).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/episodes?limit=10&seasonId=s", nil))
+		require.Equal(t, http.StatusOK, w.Code)
+		require.Equal(t, "public,max-age=60", w.Header().Get("Cache-Control"))
+		require.Equal(t, "*", w.Header().Get("Access-Control-Allow-Origin"))
+	})
+	t.Run("エラーは置かない", func(t *testing.T) {
+		m := newMocks(t)
+		m.uc.EXPECT().ListEpisodes(gomock.Any(), gomock.Any()).Return(nil, errcode.NewInternal("error"))
+		w := httptest.NewRecorder()
+		newMux(m).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/episodes?limit=10&seasonId=s", nil))
+		require.Equal(t, http.StatusInternalServerError, w.Code)
+		require.Equal(t, "private,no-store", w.Header().Get("Cache-Control"))
+	})
+}
+
+func TestViewingHistoriesNotCacheable(t *testing.T) {
+	m := newMocks(t)
+	m.uc.EXPECT().BatchGetViewingHistories(gomock.Any(), gomock.Any()).Return(&usecase.BatchGetViewingHistoriesResponse{}, nil)
+	w := httptest.NewRecorder()
+	newMux(m).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/viewingHistories?userId=u&episodeIds=e1", nil))
+	require.Equal(t, "private,no-store", w.Header().Get("Cache-Control"))
+}
