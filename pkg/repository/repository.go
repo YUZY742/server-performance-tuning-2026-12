@@ -19,6 +19,8 @@ type Database struct {
 
 type Episode interface {
 	List(ctx context.Context, params *ListEpisodesParams) (entity.Episodes, error)
+	// ListWithParents は基礎課題 #2 の検証用。episodes と、その Series・Season を JOIN の 1 本の SQL で取る。
+	ListWithParents(ctx context.Context, params *ListEpisodesParams) (entity.Episodes, entity.SeriesMulti, entity.Seasons, error)
 }
 
 type ListEpisodesParams struct {

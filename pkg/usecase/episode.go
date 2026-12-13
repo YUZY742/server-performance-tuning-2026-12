@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/CyberAgentHack/server-performance-tuning-2026-12/pkg/entity"
 	"github.com/CyberAgentHack/server-performance-tuning-2026-12/pkg/errcode"
@@ -15,6 +16,8 @@ type ListEpisodesRequest struct {
 	Offset   int
 	SeasonID string
 	SeriesID string
+	// Variant は基礎課題 #2 の検証用 (episode_variants.go)。空なら従来どおり。
+	Variant string
 }
 
 type ListEpisodesResponse struct {
@@ -32,30 +35,30 @@ func (u *UsecaseImpl) ListEpisodes(ctx context.Context, req *ListEpisodesRequest
 		Offset:   req.Offset,
 		SeasonID: req.SeasonID,
 	}
-	episodes, err := u.db.Episode.List(ctx, params)
-	if err != nil {
-		return nil, errcode.New(err)
+	if !episodeVariants[req.Variant] {
+		return nil, errcode.New(fmt.Errorf("unknown variant: %q", req.Variant))
 	}
 
-	series := make(entity.SeriesMulti, 0, len(episodes))
-	for i := range episodes {
-		l, err := u.db.Series.Get(ctx, episodes[i].SeriesID)
+	var (
+		episodes entity.Episodes
+		series   entity.SeriesMulti
+		seasons  entity.Seasons
+		err      error
+	)
+	if req.Variant == VariantJoin {
+		episodes, series, seasons, err = u.db.Episode.ListWithParents(ctx, params)
 		if err != nil {
-			continue
+			return nil, errcode.New(err)
 		}
-		series = append(series, l)
-	}
-
-	seasons := make(entity.Seasons, 0, len(episodes))
-	for i := range episodes {
-		if episodes[i].SeasonID == nil {
-			continue
-		}
-		l, err := u.db.Season.Get(ctx, *episodes[i].SeasonID)
+	} else {
+		episodes, err = u.db.Episode.List(ctx, params)
 		if err != nil {
-			continue
+			return nil, errcode.New(err)
 		}
-		seasons = append(seasons, l)
+		series, seasons, err = u.loadParents(ctx, req.Variant, episodes)
+		if err != nil {
+			return nil, errcode.New(err)
+		}
 	}
 
 	episodeIDs := episodes.IDs()
