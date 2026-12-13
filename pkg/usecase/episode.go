@@ -57,6 +57,7 @@ func (u *UsecaseImpl) buildListEpisodes(ctx context.Context, req *ListEpisodesRe
 		Limit:    req.Limit,
 		Offset:   req.Offset,
 		SeasonID: req.SeasonID,
+		SeriesID: req.SeriesID,
 	}
 	episodes, err := u.db.Episode.List(ctx, params)
 	if err != nil {
