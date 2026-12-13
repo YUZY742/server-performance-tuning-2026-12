@@ -46,7 +46,9 @@ CREATE TABLE IF NOT EXISTS `episodes` (
   `description` varchar(256),
   `imageURL` varchar(256),
   `displayOrder` int,
-  PRIMARY KEY (`episodeID`)
+  PRIMARY KEY (`episodeID`),
+  -- 基礎課題 #1: seasonID で絞って displayOrder で並べる検索のための索引 (本番の Aurora には手で張った)
+  KEY `idx_season_order` (`seasonID`, `displayOrder`)
 ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS `viewingHistories` (
