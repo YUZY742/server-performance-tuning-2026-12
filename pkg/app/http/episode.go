@@ -14,7 +14,6 @@ func (s *Service) listEpisodes(w http.ResponseWriter, r *http.Request) {
 		Offset:   QueryInt(r, "offset"),
 		SeasonID: Query(r, "seasonId"),
 		SeriesID: Query(r, "seriesId"),
-		Variant:  Query(r, "variant"),
 	}
 	resp, err := s.usecase.ListEpisodes(ctx, req)
 	if err != nil {
