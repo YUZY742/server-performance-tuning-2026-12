@@ -15,7 +15,7 @@ type ServerParams struct {
 }
 
 func NewServer(params *ServerParams) *http.Server {
-	const compressLevel = 6
+	const compressLevel = 1 // 6 → 1: 実データで CPU 21% 減、サイズは 801 → 850 バイト (+6%)
 	mux := http.NewServeMux()
 	params.Service.Register(mux)
 
