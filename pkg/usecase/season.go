@@ -27,11 +27,8 @@ func (u *UsecaseImpl) ListSeasons(ctx context.Context, req *ListSeasonsRequest) 
 
 	key := fmt.Sprintf("%v", req)
 	resp := &ListSeasonsResponse{}
-	hit, err := u.valkey.Get(ctx, key, resp)
-	if err != nil {
-		return nil, errcode.New(err)
-	}
-	if hit {
+	// Valkey が落ちていても、外れとして DB から作る (キャッシュの不調で 500 にしない)
+	if hit, err := u.valkey.Get(ctx, key, resp); err == nil && hit {
 		return resp, nil
 	}
 
