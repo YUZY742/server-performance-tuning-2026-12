@@ -25,14 +25,23 @@ func (u *UsecaseImpl) BatchGetViewingHistories(ctx context.Context, req *BatchGe
 		return nil, errcode.New(err)
 	}
 
+	// 1 件ずつ Get せず、IN でまとめて取る (#2 と同じ N+1 の解消)。
+	// 従来どおり、要求された順に並べ、履歴が無いエピソードは空の履歴で埋める。
+	found, err := u.db.ViewingHistory.BatchGet(ctx, req.EpisodeIDs, req.UserID)
+	if err != nil {
+		return nil, errcode.New(err)
+	}
+	byEpisode := make(map[string]*entity.ViewingHistory, len(found))
+	for _, h := range found {
+		byEpisode[h.EpisodeID] = h
+	}
 	viewingHistories := make(entity.ViewingHistories, 0, len(req.EpisodeIDs))
-
-	for _, episodeID := range req.EpisodeIDs {
-		viewingHistory, err := u.db.ViewingHistory.Get(ctx, episodeID, req.UserID)
-		if err != nil {
-			return nil, errcode.New(err)
+	for _, id := range req.EpisodeIDs {
+		if h, ok := byEpisode[id]; ok {
+			viewingHistories = append(viewingHistories, h)
+			continue
 		}
-		viewingHistories = append(viewingHistories, viewingHistory)
+		viewingHistories = append(viewingHistories, &entity.ViewingHistory{})
 	}
 
 	return &BatchGetViewingHistoriesResponse{ViewingHistories: viewingHistories}, nil
