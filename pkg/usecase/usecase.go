@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-playground/validator/v10"
 	"go.opentelemetry.io/otel"
+	"go.uber.org/zap"
 	"golang.org/x/sync/singleflight"
 
 	"github.com/CyberAgentHack/server-performance-tuning-2026-12/pkg/db"
@@ -36,6 +37,7 @@ type UsecaseImpl struct {
 	external external.Client
 	validate *validator.Validate
 	group    *singleflight.Group
+	events   *eventSender
 }
 
 func NewUsecase(db *repository.Database, valkey db.ValkeyClient, ext external.Client) *UsecaseImpl {
@@ -45,5 +47,17 @@ func NewUsecase(db *repository.Database, valkey db.ValkeyClient, ext external.Cl
 		external: ext,
 		validate: validator.New(),
 		group:    &singleflight.Group{},
+		events:   newEventSender(ext, zap.NewNop()),
 	}
+}
+
+// WithLogger は、イベント送信の失敗などを書くロガーを差し替える。
+func (u *UsecaseImpl) WithLogger(logger *zap.Logger) *UsecaseImpl {
+	u.events.logger = logger
+	return u
+}
+
+// Close は、裏で送っている途中のイベントを待つ。サーバーを止めるときに呼ぶ。
+func (u *UsecaseImpl) Close(ctx context.Context) error {
+	return u.events.Close(ctx)
 }

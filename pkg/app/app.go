@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os/signal"
 	"syscall"
+	"time"
 
 	apphttp "github.com/CyberAgentHack/server-performance-tuning-2026-12/pkg/app/http"
 	"github.com/CyberAgentHack/server-performance-tuning-2026-12/pkg/config"
@@ -95,7 +96,7 @@ func (a *App) runWithContext(ctx context.Context) (err error) {
 		Genre:          database.NewGenre(mysql),
 		ViewingHistory: database.NewViewingHistory(mysql),
 	}
-	uc := usecase.NewUsecase(database, valkey, externalClient)
+	uc := usecase.NewUsecase(database, valkey, externalClient).WithLogger(a.logger)
 
 	service := apphttp.NewService(uc, a.logger)
 	params := &apphttp.ServerParams{
@@ -113,6 +114,12 @@ func (a *App) runWithContext(ctx context.Context) (err error) {
 
 	<-gCtx.Done()
 	err = server.Shutdown(context.Background())
+	// 裏で送っている途中の閲覧イベントを待つ (最大 10 秒)
+	closeCtx, closeCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	if cerr := uc.Close(closeCtx); cerr != nil {
+		a.logger.Error("usecase close", zap.Error(cerr))
+	}
+	closeCancel()
 	if !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

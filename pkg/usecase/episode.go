@@ -81,7 +81,8 @@ func (u *UsecaseImpl) ListEpisodes(ctx context.Context, req *ListEpisodesRequest
 	}
 	external.MergeIntoEpisodes(episodes, ads, views, recs)
 
-	_ = u.external.SendViewEvents(ctx, episodeIDs)
+	// 閲覧イベントはレスポンスに使わないので、待たずに裏で送る (基礎課題 #4)
+	u.events.Send(ctx, episodeIDs)
 
 	resp := &ListEpisodesResponse{
 		Episodes: episodes,
