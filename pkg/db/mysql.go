@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"time"
 
 	"github.com/CyberAgentHack/server-performance-tuning-2026-12/pkg/db/config"
 	"github.com/CyberAgentHack/server-performance-tuning-2026-12/pkg/errcode"
@@ -62,7 +63,11 @@ func NewMySQL(cfg *config.DBConfig) (*sql.DB, error) {
 		return nil, errcode.New(err)
 	}
 
+	// 接続数に上限を置く。無制限だと負荷時に Aurora の上限 (約 300) まで張り付き、
+	// 他のタスクや管理用の接続まで締め出してしまう。
+	db.SetMaxOpenConns(100)
 	db.SetMaxIdleConns(50)
+	db.SetConnMaxIdleTime(5 * time.Minute)
 
 	if err := db.Ping(); err != nil {
 		return nil, errcode.New(err)
